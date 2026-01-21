@@ -1,0 +1,482 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stochastic Realms: Advanced Statistical Visualization</title>
+    
+    <script>
+    window.MathJax = {
+      tex: { inlineMath: [['$', '$'], ['\\(', '\\)']] },
+      svg: { fontCache: 'global' }
+    };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+
+    <style>
+        /* --- VARIABLES --- */
+        :root {
+            --bg-dark: #09090b;
+            --glass-surface: rgba(30, 30, 35, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.1);
+            --accent-primary: #3b82f6;
+            --accent-secondary: #10b981;
+            --text-main: #e2e8f0;
+            --text-muted: #94a3b8;
+            --footer-height: 50px;
+        }
+
+        html, body {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* --- LAYOUT --- */
+        .app-layout {
+            flex: 1; 
+            display: grid;
+            grid-template-columns: 300px 1fr; /* Fixed sidebar width */
+            gap: 15px;
+            padding: 15px;
+            min-height: 0; /* Critical for flex scrolling */
+        }
+
+        /* --- SIDEBAR --- */
+        .sidebar {
+            background: var(--glass-surface);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            overflow-y: auto;
+        }
+
+        .title-block h1 { font-size: 1.1rem; margin: 0; color: #fff; }
+        .title-block h2 { font-size: 0.75rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 5px; margin-bottom: 20px; }
+
+        .btn-group { display: flex; flex-direction: column; gap: 5px; margin-bottom: 20px; }
+        .section-label { font-size: 0.7rem; color: var(--accent-primary); font-weight: bold; text-transform: uppercase; margin-bottom: 5px; border-bottom: 1px solid #333; padding-bottom: 2px; }
+
+        button {
+            background: rgba(255,255,255,0.05); border: 1px solid transparent;
+            color: #aaa; padding: 8px 12px; text-align: left; border-radius: 6px; cursor: pointer; font-size: 0.85rem;
+        }
+        button:hover { background: rgba(255,255,255,0.1); color: white; }
+        button.active { background: rgba(59, 130, 246, 0.2); border-color: var(--accent-primary); color: var(--accent-primary); }
+        button.action-btn { background: var(--accent-primary); color: white; font-weight: bold; text-align: center; margin-top: auto; }
+
+        /* --- MAIN VIEW --- */
+        .main-view {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            min-width: 0; /* Prevent grid blowout */
+        }
+
+        .canvas-wrapper {
+            flex: 1;
+            background: #000;
+            border-radius: 12px;
+            border: 1px solid var(--glass-border);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        canvas { display: block; width: 100%; height: 100%; }
+
+        .overlay-info {
+            position: absolute; top: 10px; right: 10px;
+            background: rgba(0,0,0,0.6); padding: 5px 10px; border-radius: 4px;
+            font-family: monospace; font-size: 0.7rem; pointer-events: none;
+            border: 1px solid var(--glass-border);
+        }
+
+        .math-wrapper {
+            height: 120px; /* Fixed height for formula */
+            background: var(--glass-surface);
+            border: 1px solid var(--glass-border);
+            border-radius: 12px;
+            padding: 15px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        #formula-text { font-size: 1.1rem; }
+
+        /* --- CONTROLS --- */
+        .slider-group { margin-bottom: 10px; }
+        .slider-group label { display: flex; justify-content: space-between; font-size: 0.8rem; margin-bottom: 3px; }
+        input[type=range] { width: 100%; }
+
+        /* --- FOOTER --- */
+        footer {
+            height: var(--footer-height);
+            background: rgba(10,10,15,0.95);
+            border-top: 1px solid var(--glass-border);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            z-index: 10;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-layout">
+    <aside class="sidebar">
+        <div class="title-block">
+            <h1>Stochastic Realms</h1>
+            <h2>Simulation Engine</h2>
+        </div>
+
+        <div class="section-label">Discrete</div>
+        <div class="btn-group">
+            <button onclick="setMode('binomial')" id="btn-binomial" class="active">Binomial</button>
+            <button onclick="setMode('poisson')" id="btn-poisson">Poisson</button>
+            <button onclick="setMode('geometric')" id="btn-geometric">Geometric</button>
+        </div>
+
+        <div class="section-label">Continuous</div>
+        <div class="btn-group">
+            <button onclick="setMode('normal')" id="btn-normal">Normal (Gaussian)</button>
+            <button onclick="setMode('exponential')" id="btn-exponential">Exponential</button>
+            <button onclick="setMode('gamma')" id="btn-gamma">Gamma</button>
+            <button onclick="setMode('beta')" id="btn-beta">Beta</button>
+        </div>
+
+        <div class="section-label">Multivariate</div>
+        <div class="btn-group">
+            <button onclick="setMode('bivariate')" id="btn-bivariate">Bivariate Normal</button>
+            <button onclick="setMode('transformation')" id="btn-transformation">Box-Muller Transform</button>
+        </div>
+
+        <div class="section-label">Parameters</div>
+        <div id="dynamic-controls"></div>
+
+        <button class="action-btn" onclick="reset()">Regenerate</button>
+    </aside>
+
+    <main class="main-view">
+        <div class="canvas-wrapper" id="canvas-container">
+            <canvas id="simCanvas"></canvas>
+            <div class="overlay-info" id="stats">Initializing...</div>
+        </div>
+        <div class="math-wrapper">
+            <div style="font-size:0.8rem; color:#aaa; margin-bottom:5px;" id="desc-text">Description</div>
+            <div id="formula-text">Formula Loading...</div>
+        </div>
+    </main>
+</div>
+
+<footer>
+    Designed by Prof. Rahul M. Samant &nbsp;|&nbsp; HOD-IT, NBNSTIC.
+</footer>
+
+<script>
+    // --- CORE ENGINE ---
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    let width, height;
+    
+    // State
+    let mode = 'binomial';
+    let samples = [];
+    const SAMPLE_LIMIT = 800;
+    
+    // Parameters (Default)
+    const P = {
+        n: 40, p: 0.5, lambda: 5, mean: 0, std: 1, 
+        alpha: 2, beta: 2, rho: 0.0
+    };
+
+    // Configuration Data
+    const CONFIG = {
+        binomial: { 
+            controls: [{k:'n', min:10, max:100, s:1}, {k:'p', min:0.01, max:0.99, s:0.01}],
+            desc: "Successes in n independent trials.",
+            tex: "$$P(X=k) = \\binom{n}{k} p^k (1-p)^{n-k}$$"
+        },
+        poisson: { 
+            controls: [{k:'lambda', min:1, max:20, s:0.5}],
+            desc: "Events occurring in a fixed interval.",
+            tex: "$$P(X=k) = \\frac{\\lambda^k e^{-\\lambda}}{k!}$$"
+        },
+        geometric: { 
+            controls: [{k:'p', min:0.1, max:0.9, s:0.05}],
+            desc: "Trials needed to get first success.",
+            tex: "$$P(X=k) = (1-p)^{k-1}p$$"
+        },
+        normal: { 
+            controls: [{k:'mean', min:-5, max:5, s:0.5}, {k:'std', min:0.5, max:3, s:0.1}],
+            desc: "The standard Gaussian distribution.",
+            tex: "$$f(x) = \\frac{1}{\\sigma\\sqrt{2\\pi}} e^{-\\frac{1}{2}(\\frac{x-\\mu}{\\sigma})^2}$$"
+        },
+        exponential: { 
+            controls: [{k:'lambda', min:0.1, max:5, s:0.1}],
+            desc: "Time between events in Poisson process.",
+            tex: "$$f(x) = \\lambda e^{-\\lambda x}$$"
+        },
+        gamma: { 
+            controls: [{k:'alpha', min:1, max:9, s:0.5}, {k:'beta', min:0.5, max:5, s:0.5}],
+            desc: "Wait time for alpha events.",
+            tex: "$$f(x) \\propto x^{\\alpha-1} e^{-\\beta x}$$"
+        },
+        beta: { 
+            controls: [{k:'alpha', min:0.5, max:5, s:0.1}, {k:'beta', min:0.5, max:5, s:0.1}],
+            desc: "Defined on interval [0,1].",
+            tex: "$$f(x) \\propto x^{\\alpha-1}(1-x)^{\\beta-1}$$"
+        },
+        bivariate: { 
+            controls: [{k:'rho', min:-0.9, max:0.9, s:0.1}],
+            desc: "Two correlated normal variables.",
+            tex: "$$\\rho = \\frac{Cov(X,Y)}{\\sigma_X \\sigma_Y}$$"
+        },
+        transformation: { 
+            controls: [],
+            desc: "Box-Muller: Uniform to Normal.",
+            tex: "$$Z = \\sqrt{-2\\ln U_1}\\cos(2\\pi U_2)$$"
+        }
+    };
+
+    // --- INITIALIZATION ---
+    function init() {
+        window.addEventListener('resize', resizeCanvas);
+        resizeCanvas();
+        setMode('binomial'); // Default start
+        animate();
+    }
+
+    function resizeCanvas() {
+        const container = document.getElementById('canvas-container');
+        canvas.width = width = container.offsetWidth;
+        canvas.height = height = container.offsetHeight;
+        reset(); // Redraw immediately on resize
+    }
+
+    // --- CONTROLS LOGIC ---
+    window.setMode = function(newMode) {
+        mode = newMode;
+        
+        // Update Buttons
+        document.querySelectorAll('aside button').forEach(b => b.classList.remove('active'));
+        const btn = document.getElementById('btn-' + mode);
+        if(btn) btn.classList.add('active');
+
+        // Update Sliders
+        const area = document.getElementById('dynamic-controls');
+        area.innerHTML = '';
+        const data = CONFIG[mode];
+        
+        data.controls.forEach(c => {
+            const div = document.createElement('div');
+            div.className = 'slider-group';
+            div.innerHTML = `
+                <label>${c.k} <span id="val-${c.k}">${P[c.k]}</span></label>
+                <input type="range" min="${c.min}" max="${c.max}" step="${c.s}" value="${P[c.k]}"
+                oninput="updateParam('${c.k}', this.value)">
+            `;
+            area.appendChild(div);
+        });
+
+        // Update Text
+        document.getElementById('desc-text').innerText = data.desc;
+        const formEl = document.getElementById('formula-text');
+        formEl.innerText = data.tex;
+        if(window.MathJax && MathJax.typesetPromise) {
+            MathJax.typesetPromise([formEl]).catch(()=>{});
+        }
+
+        reset();
+    };
+
+    window.updateParam = function(key, val) {
+        P[key] = parseFloat(val);
+        document.getElementById('val-'+key).innerText = P[key];
+        reset();
+    };
+
+    window.reset = function() {
+        samples = [];
+        ctx.clearRect(0,0,width,height);
+    };
+
+    // --- MATH & GENERATION ---
+    function generate() {
+        // Generate multiple points per frame for speed
+        for(let i=0; i<5; i++) {
+            let val;
+            const r = Math.random;
+
+            if(mode === 'binomial') {
+                let s=0; for(let j=0; j<P.n; j++) if(r()<P.p) s++; val=s;
+            }
+            else if(mode === 'poisson') {
+                let L=Math.exp(-P.lambda), k=0, p=1; do{k++; p*=r();}while(p>L); val=k-1;
+            }
+            else if(mode === 'geometric') {
+                val = Math.floor(Math.log(1-r()) / Math.log(1-P.p)) + 1;
+            }
+            else if(mode === 'normal') {
+                val = boxMuller() * P.std + P.mean;
+            }
+            else if(mode === 'exponential') {
+                val = -Math.log(1-r()) / P.lambda;
+            }
+            else if(mode === 'gamma') {
+                let s=0; for(let j=0; j<Math.floor(P.alpha); j++) s+= -Math.log(1-r()); val=s/P.beta;
+            }
+            else if(mode === 'beta') {
+                // Approx using Gamma
+                let ga=0; for(let j=0; j<P.alpha; j++) ga+= -Math.log(r());
+                let gb=0; for(let j=0; j<P.beta; j++) gb+= -Math.log(r());
+                val = ga/(ga+gb);
+            }
+            else if(mode === 'bivariate') {
+                let z1 = boxMuller();
+                let z2 = boxMuller(); // Indep
+                // Correlate them
+                let x = z1;
+                let y = P.rho*z1 + Math.sqrt(1-P.rho*P.rho)*z2;
+                val = {x:x, y:y};
+            }
+            else if(mode === 'transformation') {
+                let u1=r();
+                let z = Math.sqrt(-2*Math.log(u1))*Math.cos(2*Math.PI*r());
+                val = {u:u1, z:z};
+            }
+            samples.push(val);
+        }
+    }
+
+    function boxMuller() {
+        let u=0, v=0;
+        while(u===0) u=Math.random();
+        while(v===0) v=Math.random();
+        return Math.sqrt(-2.0*Math.log(u)) * Math.cos(2.0*Math.PI*v);
+    }
+
+    // --- RENDER LOOP ---
+    function animate() {
+        requestAnimationFrame(animate);
+
+        // Logic
+        if(samples.length < SAMPLE_LIMIT) generate();
+
+        // Clear
+        ctx.fillStyle = 'rgba(9, 9, 11, 0.3)'; // Trail effect
+        ctx.fillRect(0,0,width,height);
+
+        drawGrid();
+
+        if(['bivariate', 'transformation'].includes(mode)) {
+            drawScatter();
+        } else {
+            drawHistogram();
+            drawCurve();
+        }
+
+        // Stats
+        document.getElementById('stats').innerText = `Samples: ${samples.length}`;
+    }
+
+    function drawGrid() {
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        // Axes
+        ctx.moveTo(40,0); ctx.lineTo(40, height-30);
+        ctx.moveTo(40, height-30); ctx.lineTo(width, height-30);
+        ctx.stroke();
+    }
+
+    function drawHistogram() {
+        const bins = 40;
+        let hist = new Array(bins).fill(0);
+        
+        // Define Range
+        let min=0, max=20;
+        if(mode==='binomial') max=P.n;
+        if(mode==='normal') { min=P.mean-4*P.std; max=P.mean+4*P.std; }
+        if(mode==='beta') { max=1; }
+        if(mode==='exponential') { max=10/P.lambda; }
+
+        // Binning
+        samples.forEach(s => {
+            let i = Math.floor((s-min)/(max-min)*bins);
+            if(i>=0 && i<bins) hist[i]++;
+        });
+
+        // Draw
+        let maxCount = Math.max(...hist, 1);
+        let barW = (width-60)/bins;
+
+        hist.forEach((h, i) => {
+            if(h<=0) return;
+            let barH = (h/maxCount)*(height-60);
+            let x = 40 + i*barW;
+            let y = height-30-barH;
+
+            ctx.fillStyle = '#3b82f6';
+            ctx.fillRect(x+1, y, barW-1, barH);
+        });
+    }
+
+    function drawCurve() {
+        if(['binomial','poisson','geometric'].includes(mode)) return;
+        
+        ctx.beginPath();
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 3;
+
+        let min=0, max=20;
+        if(mode==='normal') { min=P.mean-4*P.std; max=P.mean+4*P.std; }
+        if(mode==='beta') max=1;
+        if(mode==='exponential') max=10/P.lambda;
+
+        for(let px=40; px<width; px+=5) {
+            let x = (px-40)/(width-60)*(max-min) + min;
+            let y = 0;
+            
+            if(mode==='normal') y = Math.exp(-0.5*((x-P.mean)/P.std)**2);
+            if(mode==='exponential' && x>=0) y = Math.exp(-P.lambda*x);
+            if(mode==='beta' && x>0 && x<1) y = Math.pow(x,P.alpha-1)*Math.pow(1-x,P.beta-1);
+
+            let py = height-30 - (y * (height*0.8)); // Auto scale for visual
+            if(px===40) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+        }
+        ctx.stroke();
+    }
+
+    function drawScatter() {
+        const cx = width/2;
+        const cy = height/2;
+        const scale = 40;
+
+        ctx.fillStyle = '#f59e0b';
+        samples.forEach(s => {
+            let px, py;
+            if(mode === 'transformation') {
+                px = 40 + s.u * (width-60);
+                py = cy - s.z * 30;
+            } else {
+                px = cx + s.x * scale;
+                py = cy - s.y * scale;
+            }
+            ctx.fillRect(px, py, 2, 2);
+        });
+    }
+
+    // Start
+    init();
+
+</script>
+</body>
+</html>
